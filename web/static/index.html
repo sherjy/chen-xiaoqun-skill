@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>和陈小群语音对话</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>陈小群 · 语音对话</h1>
+  <div id="status" class="status idle">未连接</div>
+</header>
+
+<main id="chat"></main>
+
+<footer>
+  <div class="controls">
+    <button id="micBtn" title="连续语音识别开关">🎤 语音</button>
+    <input id="textInput" type="text" placeholder="打字或按下🎤说话，问问群总…" autocomplete="off">
+    <button id="sendBtn">发送</button>
+    <button id="stopBtn" title="打断">闭嘴</button>
+  </div>
+  <label class="headset">
+    <input type="checkbox" id="bargeIn"> 耳机模式（播放中也听麦克风，可语音打断）
+  </label>
+  <div id="asrHint" class="hint"></div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

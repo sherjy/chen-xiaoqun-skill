@@ -104,6 +104,57 @@ npx skills add sherjy/chen-xiaoqun-skill
 
 ---
 
+## 实时语音对话（New）
+
+除了在 Claude Code 里当 Skill 用，现在还能起一个**实时语音对话 Web 界面**——你可以直接对着麦克风说话，群总用陈小群的语气开口回你，也支持随时打断。人设与 `SKILL.md` 同源，蒸馏成了更适合口语的语音版。
+
+**技术链路**：浏览器 Web Speech API 语音识别 → DeepSeek 流式生成回答 → 逐句 [edge-tts](https://github.com/rany2/edge-tts) 合成语音 → WebSocket 流式推回前端边收边播。全程 Python 单进程，一条命令启动。
+
+### 快速开始
+
+```bash
+cd web
+python -m venv .venv
+.venv\Scripts\activate            # Windows；macOS/Linux 用 source .venv/bin/activate
+pip install -r requirements.txt
+
+copy .env.example .env            # macOS/Linux 用 cp
+# 编辑 .env，填入你的 DeepSeek API Key（https://platform.deepseek.com）
+
+python run.py
+```
+
+然后用 **Chrome 或 Edge** 打开 http://127.0.0.1:8000 ，点「🎤 语音」开始说话，或直接打字。
+
+### 特性
+
+- **语音 / 文字双输入**：麦克风连续识别，或直接在输入框打字
+- **流式回答**：文字实时上屏，语音逐句合成播放，边生成边听
+- **随时打断**：说新话或点「闭嘴」立即掐断当前回答（前端按 `gen_id` 丢弃在途音频，后端取消旧任务）
+- **防自听**：群总说话时自动暂停麦克风，避免把自己的声音识别成你的输入；戴耳机可开「耳机模式」实现播放中语音打断
+- **多轮上下文**：保留最近若干轮对话（`MAX_HISTORY_TURNS` 可配）
+- **优雅降级**：edge-tts 偶发失效时自动降级为纯字幕，文字不中断
+
+### 配置（`web/.env`）
+
+| 变量 | 说明 | 默认 |
+|------|------|------|
+| `DEEPSEEK_API_KEY` | DeepSeek API Key（必填） | — |
+| `DEEPSEEK_MODEL` | 模型名 | `deepseek-chat` |
+| `TTS_PROVIDER` | 语音合成 provider | `edge` |
+| `TTS_VOICE` | edge-tts 音色 | `zh-CN-YunjianNeural` |
+| `TTS_RATE` | 语速 | `+10%` |
+| `MAX_HISTORY_TURNS` | 保留对话轮数 | `8` |
+| `HOST` / `PORT` | 监听地址 | `127.0.0.1` / `8000` |
+
+### 换音色 / 接音色克隆
+
+TTS 走的是 provider 抽象层（`web/app/tts/base.py`），默认用免费的 edge-tts 选了一个成熟男声。想要更像陈小群本人？拿到 15-45 秒他的干净人声后，实现一个新的 `TTSProvider`（如 GPT-SoVITS / CosyVoice / MiniMax voice_id），在 `web/app/tts/__init__.py` 的工厂里注册即可，其余链路不用改。
+
+> 注意：语音识别依赖浏览器 Web Speech API，仅 Chrome/Edge 支持且需要联网；不支持时会自动降级为纯文字输入。
+
+---
+
 ## 他蒸馏了什么
 
 陈小群是95后新生代游资，从30万到数十亿的实战经验提炼。
@@ -173,14 +224,26 @@ npx skills add sherjy/chen-xiaoqun-skill
 chen-xiaoqun-skill/
 ├── SKILL.md                          # 核心可执行文件，包含完整认知框架
 ├── README.md                         # 本文件
-└── references/
-    └── research/
-        ├── 01-writings.md            # 文章和帖子
-        ├── 02-conversations.md       # 访谈和对话
-        ├── 03-expression-dna.md      # 表达模式分析
-        ├── 04-external-views.md      # 外部评价
-        ├── 05-decisions.md           # 重大决策案例
-        └── 06-timeline.md            # 时间线
+├── references/
+│   └── research/
+│       ├── 01-writings.md            # 文章和帖子
+│       ├── 02-conversations.md       # 访谈和对话
+│       ├── 03-expression-dna.md      # 表达模式分析
+│       ├── 04-external-views.md      # 外部评价
+│       ├── 05-decisions.md           # 重大决策案例
+│       └── 06-timeline.md            # 时间线
+└── web/                              # 实时语音对话 Web 界面（New）
+    ├── run.py                        # 一键启动入口
+    ├── requirements.txt
+    ├── .env.example
+    ├── app/
+    │   ├── main.py                   # FastAPI + WebSocket 流水线
+    │   ├── persona.py                # 语音版陈小群人设（蒸馏自 SKILL.md）
+    │   ├── llm.py                    # DeepSeek 流式客户端
+    │   ├── sentence.py               # 流式切句器
+    │   ├── session.py                # 会话历史 + 打断/取消
+    │   └── tts/                      # TTS provider 抽象层（默认 edge-tts）
+    └── static/                       # 原生 JS 前端（无需构建）
 ```
 
 ---
