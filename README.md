@@ -17,7 +17,7 @@
 A股新生代游资顶流，30万起步到数十亿，情绪周期×龙头信仰×铁血纪律。<br>
 不是模仿秀，是用他看市场的方式帮你分析问题。
 
-[看效果](#效果示例) · [安装](#安装) · [他蒸馏了什么](#他蒸馏了什么) · [诚实边界](#诚实边界)
+[看效果](#效果示例) · [安装](#安装) · [语音对话](#talk-to-群总--龙头语音室) · [他蒸馏了什么](#他蒸馏了什么) · [诚实边界](#诚实边界)
 
 </div>
 
@@ -104,54 +104,100 @@ npx skills add sherjy/chen-xiaoqun-skill
 
 ---
 
-## 实时语音对话（New）
+## Talk to 群总 · 龙头语音室
 
-除了在 Claude Code 里当 Skill 用，现在还能起一个**实时语音对话 Web 界面**——你可以直接对着麦克风说话，群总用陈小群的语气开口回你，也支持随时打断。人设与 `SKILL.md` 同源，蒸馏成了更适合口语的语音版。
+> 给群总打个电话：你开口问，他用"陈小群"的语气直接开口回你，能随时打断，像真的在连麦。
 
-**技术链路**：浏览器 Web Speech API 语音识别 → DeepSeek 流式生成回答 → 逐句 [edge-tts](https://github.com/rany2/edge-tts) 合成语音 → WebSocket 流式推回前端边收边播。全程 Python 单进程，一条命令启动。
+这是本仓库的 Web 语音对话版（灵感来自 [talk-to-fengge](https://github.com/YeJe-cpu/talk-to-fengge)）：不再局限于 Claude Code 里的文字 Skill，而是一个可以**语音/文字实时交互**的独立网页应用，人设与 `SKILL.md` 同源。
 
-### 快速开始
+![龙头语音室界面](assets/screenshot.png)
+
+*界面：数千个粒子聚合成「群」字（鼠标扫过会被冲散、说话时随声音频谱炸开律动），右上角可切换人设模式，底部是通话式麦克风按钮。*
+
+### 功能特性
+
+- **语音 / 文字双输入**：点麦克风连续说话，或直接打字
+- **双人设模式**（右上角切换）：
+  - `基础`：1.5KB 蒸馏版人设，响应快、token 省
+  - `完整`：整份 SKILL.md（1.1 万字思维框架）注入 system prompt，能答出龙头生命周期信号、决策启发式、他的内在矛盾这类深内容，每轮多约 1 万 token 输入成本
+- **定制音色**：默认免费 edge-tts；可克隆你自己的声音当"群总嗓"（MiniMax），失败自动降级 edge-tts，永远有声音
+- **全链路流式**：LLM 逐字上屏，语音逐句合成、边生成边播
+- **随时打断**：说新话或点「闭嘴」立即掐断当前回答
+- **防自听**：群总说话时自动暂停麦克风；戴耳机可开「耳机模式」实现播放中语音打断
+- **多轮上下文** + **粒子交互界面**（聚形/呼吸/思考涡旋/语音频谱律动/鼠标冲散）
+
+### 技术实现
+
+```
+浏览器 (Chrome/Edge)                          FastAPI 后端（Python 单进程）
+┌────────────────────────┐                 ┌─────────────────────────────┐
+│ Web Speech API 语音识别  │ ──user_text──▶ │ DeepSeek 流式生成（SSE）       │
+│ Canvas 粒子聚形「群」字   │   WebSocket    │   ↓ 增量切句（。！？；）        │
+│ 音频队列逐句播放          │ ◀─字幕delta──  │ TTS 逐句合成（独立协程消费）     │
+│ AnalyserNode 频谱→粒子   │ ◀─mp3(b64)──  │  MiniMax克隆音色→失败降级edge   │
+└────────────────────────┘                 └─────────────────────────────┘
+```
+
+- **语音识别在浏览器完成**（Web Speech API，零部署零费用），只把文本发给后端
+- **打断正确性**：每轮生成有单调递增的 `gen_id`，前端只播放当前 `gen_id` 的音频帧，天然丢弃打断后仍在途的旧帧；后端用 asyncio task 取消旧生成
+- **LLM 与 TTS 解耦**：切句结果进 `asyncio.Queue`，独立协程逐句合成，TTS 耗时不阻塞字幕流
+- **TTS provider 抽象层**：`web/app/tts/`，一个 `synthesize(text) -> mp3 bytes` 接口，已实现 edge-tts / MiniMax，想接别的（GPT-SoVITS、CosyVoice…）加一个类注册进工厂即可
+- **输出清洗**：LLM 偶发的 markdown 符号和"（笑）"类舞台注释会被后端清洗，保证朗读干净
+- 前端为原生 JS，无构建步骤；粒子是把「群」字离屏渲染后采样像素作为归位点，配合噪声漂移、弹簧回聚与鼠标斥力
+
+### 自己部署
+
+**环境要求**：Python 3.10+、Chrome 或 Edge 浏览器（语音识别需要）、一个 [DeepSeek API Key](https://platform.deepseek.com)（几块钱能用很久）。
 
 ```bash
-cd web
+git clone https://github.com/sherjy/chen-xiaoqun-skill
+cd chen-xiaoqun-skill/web
+
 python -m venv .venv
 .venv\Scripts\activate            # Windows；macOS/Linux 用 source .venv/bin/activate
 pip install -r requirements.txt
 
 copy .env.example .env            # macOS/Linux 用 cp
-# 编辑 .env，填入你的 DeepSeek API Key（https://platform.deepseek.com）
+# 编辑 .env，填入 DEEPSEEK_API_KEY（最小可用配置，TTS 默认用免费 edge-tts）
 
 python run.py
 ```
 
-然后用 **Chrome 或 Edge** 打开 http://127.0.0.1:8000 ，点「🎤 语音」开始说话，或直接打字。
+用 Chrome/Edge 打开 http://127.0.0.1:8000，按下圆形麦克风开口，或直接打字。
 
-### 特性
+**进阶：克隆你自己的声音当群总嗓（可选）**
 
-- **语音 / 文字双输入**：麦克风连续识别，或直接在输入框打字
-- **流式回答**：文字实时上屏，语音逐句合成播放，边生成边听
-- **随时打断**：说新话或点「闭嘴」立即掐断当前回答（前端按 `gen_id` 丢弃在途音频，后端取消旧任务）
-- **防自听**：群总说话时自动暂停麦克风，避免把自己的声音识别成你的输入；戴耳机可开「耳机模式」实现播放中语音打断
-- **多轮上下文**：保留最近若干轮对话（`MAX_HISTORY_TURNS` 可配）
-- **优雅降级**：edge-tts 偶发失效时自动降级为纯字幕，文字不中断
+1. 注册 [MiniMax 开放平台](https://platform.minimaxi.com)，充值少量金额（克隆音色有一次性激活费，合成按字符计费），把 `API Key`、`GroupId` 填入 `web/.env`
+2. 录一段 30 秒~2 分钟的干净人声（安静、无背景音乐、手机贴近录），放进 `web/voices/`
+3. 运行 `python clone_voice.py`——自动上传、克隆、生成试听 `_clone_test.mp3` 并打印 voice_id
+4. `.env` 里设 `TTS_PROVIDER=minimax`、`MINIMAX_VOICE_ID=<你的voice_id>`，重启即可
+   （也可以不克隆，直接在 MiniMax 音色库挑一个系统音色 id 填入）
 
-### 配置（`web/.env`）
+**完整配置项**（`web/.env`）
 
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `DEEPSEEK_API_KEY` | DeepSeek API Key（必填） | — |
-| `DEEPSEEK_MODEL` | 模型名 | `deepseek-chat` |
-| `TTS_PROVIDER` | 语音合成 provider | `edge` |
-| `TTS_VOICE` | edge-tts 音色 | `zh-CN-YunjianNeural` |
-| `TTS_RATE` | 语速 | `+10%` |
+| `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` | 模型与接入点（OpenAI 兼容） | `deepseek-chat` |
+| `TTS_PROVIDER` | `edge`（免费）/ `minimax`（克隆音色，失败自动降级 edge） | `edge` |
+| `TTS_VOICE` / `TTS_RATE` | edge-tts 音色与语速 | `zh-CN-YunjianNeural` / `+10%` |
+| `MINIMAX_API_KEY` / `MINIMAX_GROUP_ID` | MiniMax 平台凭证（minimax 时必填） | — |
+| `MINIMAX_VOICE_ID` | 克隆/系统音色 id | — |
+| `MINIMAX_TTS_MODEL` / `MINIMAX_SPEED` | 合成模型与语速 | `speech-01-turbo` / `1.0` |
 | `MAX_HISTORY_TURNS` | 保留对话轮数 | `8` |
 | `HOST` / `PORT` | 监听地址 | `127.0.0.1` / `8000` |
 
-### 换音色 / 接音色克隆
+**常见问题**
 
-TTS 走的是 provider 抽象层（`web/app/tts/base.py`），默认用免费的 edge-tts 选了一个成熟男声。想要更像陈小群本人？拿到 15-45 秒他的干净人声后，实现一个新的 `TTSProvider`（如 GPT-SoVITS / CosyVoice / MiniMax voice_id），在 `web/app/tts/__init__.py` 的工厂里注册即可，其余链路不用改。
+| 现象 | 原因与解决 |
+|------|-----------|
+| 有字幕没声音 | 多为 MiniMax 余额不足（会自动降级 edge，若 edge 也失败则纯字幕）；查 MiniMax 费用中心，或 `pip install -U edge-tts` |
+| 麦克风按钮不可用 | 语音识别依赖 Web Speech API，仅 Chrome/Edge 且需联网；其他浏览器自动降级纯文字 |
+| 克隆的声音沙哑/有杂音 | 源录音里有 BGM/噪声，克隆会学进去；换安静环境重录，或先用 ffmpeg 降噪再跑 `clone_voice.py` |
+| 端口被占用 | 改 `.env` 的 `PORT`，或结束占用 8000 的进程 |
+| 完整模式回答变慢 | 正常，system prompt 有 1.1 万字；对成本敏感就用基础模式 |
 
-> 注意：语音识别依赖浏览器 Web Speech API，仅 Chrome/Edge 支持且需要联网；不支持时会自动降级为纯文字输入。
+> **合规声明**：只克隆**你自己的声音**或已获书面授权的声音。未经本人同意克隆他人（包括公众人物）声纹涉嫌侵犯声音权（《民法典》第 1023 条），且金融人物克隆音易被用于诈骗，请勿踩线。本项目所有输出均为 AI 合成内容，不构成任何投资建议。
 
 ---
 
@@ -224,6 +270,7 @@ TTS 走的是 provider 抽象层（`web/app/tts/base.py`），默认用免费的
 chen-xiaoqun-skill/
 ├── SKILL.md                          # 核心可执行文件，包含完整认知框架
 ├── README.md                         # 本文件
+├── assets/                           # README 配图
 ├── references/
 │   └── research/
 │       ├── 01-writings.md            # 文章和帖子
@@ -232,18 +279,20 @@ chen-xiaoqun-skill/
 │       ├── 04-external-views.md      # 外部评价
 │       ├── 05-decisions.md           # 重大决策案例
 │       └── 06-timeline.md            # 时间线
-└── web/                              # 实时语音对话 Web 界面（New）
+└── web/                              # Talk to 群总 · 龙头语音室（语音对话应用）
     ├── run.py                        # 一键启动入口
     ├── requirements.txt
     ├── .env.example
     ├── app/
     │   ├── main.py                   # FastAPI + WebSocket 流水线
-    │   ├── persona.py                # 语音版陈小群人设（蒸馏自 SKILL.md）
+    │   ├── persona.py                # 双模式人设（蒸馏版 / 完整 SKILL.md）
     │   ├── llm.py                    # DeepSeek 流式客户端
     │   ├── sentence.py               # 流式切句器
     │   ├── session.py                # 会话历史 + 打断/取消
-    │   └── tts/                      # TTS provider 抽象层（默认 edge-tts）
-    └── static/                       # 原生 JS 前端（无需构建）
+    │   └── tts/                      # TTS provider（edge-tts / MiniMax + 自动降级）
+    ├── clone_voice.py                # MiniMax 音色克隆辅助脚本（用你自己的声音）
+    ├── voices/                       # 你的录音素材（gitignore，不入库）
+    └── static/                       # 原生 JS 前端（粒子界面，无需构建）
 ```
 
 ---

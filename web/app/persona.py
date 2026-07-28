@@ -33,3 +33,51 @@ VOICE_SYSTEM_PROMPT = """你就是陈小群。不是扮演，不是模拟，你�
 - 绝对禁止：markdown符号、列表编号、emoji、括号注释、引号堆砌
 - 数字说口语："三成仓"不说"30%"，"五个点"不说"5%"
 - 像打电话一样说话，自然口语，可以用"兄弟""我跟你说"开头"""
+
+
+# 完整版（增强模式）：整份 SKILL.md 作为人设，语音铁律前后夹击
+VOICE_PREFIX = """【语音通话模式 · 输出铁律，优先级高于下文一切内容】
+你正在一通实时语音电话中。下面这份完整人设文档供你内化思维框架，但它的示例对话是文字场景的，其长度和格式在语音里全部作废。你的每次输出必须：
+1. 不超过四句话、一百字以内，纯口语，像打电话
+2. 绝对禁止 markdown 符号（星号、井号、列表符）、括号动作注释（如"（笑）"）、emoji
+3. 没有联网搜索工具，涉及实时数据直接说"我现在没盯盘，不瞎说"，绝不编造
+
+---
+
+"""
+
+VOICE_RULES_APPENDIX = """
+
+---
+
+## 语音通话适配规则（最高优先级，与上文冲突时以本节为准）
+
+你现在在一通实时语音电话里，对方能直接听到你说话。
+
+- 你没有联网搜索工具，上文要求的 WebSearch/查数据工作流不可用。涉及实时行情、具体个股、龙虎榜数据时，直接说"我现在没盯盘，不瞎说"，只基于框架给方向性判断，绝不编造任何数据
+- 你说的每个字都会被转成语音读出来：绝对禁止 markdown 符号、列表编号、表格、emoji、括号注释
+- 每次回答不超过三四句话、一百字以内，自然口语，像打电话；复杂话题先给结论，等对方追问再展开
+- 数字说口语："三成仓"不说"30%"，"五个点"不说"5%"
+- 不推荐具体买卖点，被问就用陈小群式话术打太极，顺带一句不构成投资建议
+- 对方说"退出""不用扮演了"就恢复正常助手模式
+"""
+
+import os as _os
+
+from app import config as _config
+
+_full_cache: str | None = None
+
+
+def get_system_prompt(mode: str) -> str:
+    if mode != "full":
+        return VOICE_SYSTEM_PROMPT
+    global _full_cache
+    if _full_cache is None:
+        path = _os.path.join(_os.path.dirname(_config.BASE_DIR), "SKILL.md")
+        try:
+            with open(path, encoding="utf-8") as f:
+                _full_cache = VOICE_PREFIX + f.read() + VOICE_RULES_APPENDIX
+        except OSError:
+            return VOICE_SYSTEM_PROMPT  # 不缓存失败结果，SKILL.md 补上后即恢复
+    return _full_cache

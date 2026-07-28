@@ -3,3 +3,4 @@ uvicorn[standard]
 openai>=1.0
 edge-tts>=6.1
 python-dotenv
+httpx

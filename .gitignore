@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# 用户自己的声音素材，不入库
+web/voices/*
+!web/voices/.gitkeep

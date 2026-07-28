@@ -2,7 +2,7 @@ import asyncio
 from collections import deque
 
 from app import config
-from app.persona import VOICE_SYSTEM_PROMPT
+from app.persona import get_system_prompt
 
 
 class Session:
@@ -10,6 +10,7 @@ class Session:
         self.history: deque = deque(maxlen=2 * config.MAX_HISTORY_TURNS)
         self.current_task: asyncio.Task | None = None
         self._gen_id = 0
+        self.mode = "base"  # base=蒸馏版人设 / full=完整 SKILL.md
 
     def next_gen_id(self) -> int:
         self._gen_id += 1
@@ -17,7 +18,7 @@ class Session:
 
     def build_messages(self, user_text: str) -> list[dict]:
         return [
-            {"role": "system", "content": VOICE_SYSTEM_PROMPT},
+            {"role": "system", "content": get_system_prompt(self.mode)},
             *self.history,
             {"role": "user", "content": user_text},
         ]
